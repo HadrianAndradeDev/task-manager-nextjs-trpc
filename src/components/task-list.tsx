@@ -5,7 +5,9 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Task } from "@/lib/task-schema";
 import { formatDate } from "@/lib/format-date";
 import { useTRPC } from "@/trpc/client";
@@ -24,6 +26,16 @@ export function TaskList() {
     setFeedback({ id: nextFeedbackId.current, kind, text });
   }, []);
   const hideFeedback = useCallback(() => setFeedback(null), []);
+
+  const router = useRouter();
+  const saved = useSearchParams().get("saved");
+  useEffect(() => {
+    if (saved === null) return;
+    if (saved === "created") showFeedback("success", "Task created");
+    if (saved === "updated") showFeedback("success", "Task updated");
+    // Drop the param so a refresh does not show the message again.
+    router.replace("/", { scroll: false });
+  }, [saved, router, showFeedback]);
 
   // Only the first page in this step. Loading more comes later.
   const tasks = list.data?.pages[0]?.items ?? [];
@@ -52,6 +64,9 @@ export function TaskList() {
     </section>
   );
 }
+
+const rowActionClass =
+  "rounded border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
 
 function TaskRow({
   task,
@@ -96,14 +111,19 @@ function TaskRow({
           </time>
         </p>
       </div>
-      <button
-        type="button"
-        onClick={() => deleteTask.mutate({ id: task.id })}
-        disabled={deleteTask.isPending}
-        className="shrink-0 rounded border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        {deleteTask.isPending ? "Deleting..." : "Delete"}
-      </button>
+      <div className="flex shrink-0 gap-2">
+        <Link href={`/tasks/${task.id}/edit`} className={rowActionClass}>
+          Edit
+        </Link>
+        <button
+          type="button"
+          onClick={() => deleteTask.mutate({ id: task.id })}
+          disabled={deleteTask.isPending}
+          className={`${rowActionClass} disabled:cursor-not-allowed disabled:opacity-60`}
+        >
+          {deleteTask.isPending ? "Deleting..." : "Delete"}
+        </button>
+      </div>
     </li>
   );
 }
