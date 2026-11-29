@@ -1,0 +1,109 @@
+"use client";
+
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useCallback, useRef, useState } from "react";
+import type { Task } from "@/lib/task-schema";
+import { formatDate } from "@/lib/format-date";
+import { useTRPC } from "@/trpc/client";
+import { taskListOptions } from "@/trpc/task-list-options";
+import { FeedbackMessage, type Feedback } from "./feedback-message";
+
+export function TaskList() {
+  const trpc = useTRPC();
+  const list = useInfiniteQuery(taskListOptions(trpc));
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  // A new id per message restarts the hide timer even when the text repeats.
+  const nextFeedbackId = useRef(0);
+
+  const showFeedback = useCallback((kind: Feedback["kind"], text: string) => {
+    nextFeedbackId.current += 1;
+    setFeedback({ id: nextFeedbackId.current, kind, text });
+  }, []);
+  const hideFeedback = useCallback(() => setFeedback(null), []);
+
+  // Only the first page in this step. Loading more comes later.
+  const tasks = list.data?.pages[0]?.items ?? [];
+
+  return (
+    <section>
+      <FeedbackMessage feedback={feedback} onHide={hideFeedback} />
+
+      {list.isPending ? (
+        <p className="text-sm text-gray-500">Loading tasks...</p>
+      ) : list.isError ? (
+        <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          Could not load tasks: {list.error.message}
+        </p>
+      ) : tasks.length === 0 ? (
+        <p className="rounded border border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
+          No tasks yet.
+        </p>
+      ) : (
+        <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
+          {tasks.map((task) => (
+            <TaskRow key={task.id} task={task} onFeedback={showFeedback} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TaskRow({
+  task,
+  onFeedback,
+}: {
+  task: Task;
+  onFeedback: (kind: Feedback["kind"], text: string) => void;
+}) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  // Each row owns its mutation, so only this row's button shows as pending.
+  const deleteTask = useMutation(
+    trpc.task.delete.mutationOptions({
+      // Returning the promise keeps the mutation pending until the list is
+      // refetched, so the button does not flip back before the row is gone.
+      // It also refreshes after an error, e.g. a task deleted in another tab.
+      onSettled: async (_data, error) => {
+        await queryClient.invalidateQueries({
+          queryKey: trpc.task.list.pathKey(),
+        });
+        if (error) {
+          onFeedback("error", error.message);
+        } else {
+          onFeedback("success", "Task deleted");
+        }
+      },
+    }),
+  );
+
+  return (
+    <li className="flex items-start gap-4 px-4 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-gray-900 wrap-anywhere">{task.title}</p>
+        {task.description && (
+          <p className="mt-1 text-sm whitespace-pre-line text-gray-600 wrap-anywhere">
+            {task.description}
+          </p>
+        )}
+        <p className="mt-1 text-xs text-gray-500">
+          <time dateTime={new Date(task.createdAt).toISOString()}>
+            {formatDate(task.createdAt)}
+          </time>
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => deleteTask.mutate({ id: task.id })}
+        disabled={deleteTask.isPending}
+        className="shrink-0 rounded border border-gray-300 bg-white px-3 py-1 text-sm text-gray-700 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {deleteTask.isPending ? "Deleting..." : "Delete"}
+      </button>
+    </li>
+  );
+}
