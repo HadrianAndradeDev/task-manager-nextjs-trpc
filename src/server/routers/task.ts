@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { taskInputSchema, type Task } from "@/lib/task-schema";
+import { createSeedTasks } from "../seed";
 import { publicProcedure, router } from "../trpc";
 
 const PAGE_SIZE = 10;
@@ -12,10 +13,18 @@ type TaskStore = { tasks: Map<number, Task>; nextId: number };
 const globalForTasks = globalThis as typeof globalThis & {
   taskStore?: TaskStore;
 };
-const taskStore = (globalForTasks.taskStore ??= {
-  tasks: new Map(),
-  nextId: 1,
-});
+const taskStore = (globalForTasks.taskStore ??= createStore());
+
+function createStore(): TaskStore {
+  // Seeded by default because the list shows 10 tasks per page, so infinite
+  // scroll is not visible until someone creates more than 10 tasks.
+  const seed =
+    process.env.SEED_TASKS === "false" ? [] : createSeedTasks(Date.now());
+  return {
+    tasks: new Map(seed.map((task) => [task.id, task])),
+    nextId: seed.length + 1,
+  };
+}
 
 const idSchema = z.number().int().positive();
 

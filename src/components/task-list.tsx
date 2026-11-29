@@ -37,8 +37,25 @@ export function TaskList() {
     router.replace("/", { scroll: false });
   }, [saved, router, showFeedback]);
 
-  // Only the first page in this step. Loading more comes later.
-  const tasks = list.data?.pages[0]?.items ?? [];
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } =
+    list;
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sentinel = sentinelRef.current;
+    // After a failed page load, wait for "Try again" instead of retrying in a loop.
+    if (!sentinel || !hasNextPage || isFetchingNextPage || isFetchNextPageError) {
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0]?.isIntersecting) {
+        void fetchNextPage();
+      }
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
+  const tasks = list.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <section>
@@ -46,20 +63,48 @@ export function TaskList() {
 
       {list.isPending ? (
         <p className="text-sm text-gray-500">Loading tasks...</p>
-      ) : list.isError ? (
+      ) : !list.data ? (
+        // A failed next page also sets the query to error, but keeps the
+        // pages already loaded, so this only covers having no data at all.
         <p className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-          Could not load tasks: {list.error.message}
+          Could not load tasks: {list.error?.message}
         </p>
       ) : tasks.length === 0 ? (
         <p className="rounded border border-gray-200 px-4 py-6 text-center text-sm text-gray-500">
           No tasks yet.
         </p>
       ) : (
-        <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-          {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} onFeedback={showFeedback} />
-          ))}
-        </ul>
+        <>
+          <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
+            {tasks.map((task) => (
+              <TaskRow key={task.id} task={task} onFeedback={showFeedback} />
+            ))}
+          </ul>
+          <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+
+          {isFetchingNextPage && (
+            <p className="mt-4 text-center text-sm text-gray-500">
+              Loading more...
+            </p>
+          )}
+          {isFetchNextPageError && !isFetchingNextPage && (
+            <div
+              role="alert"
+              className="mt-4 flex items-center justify-between gap-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              <span className="wrap-anywhere">
+                Could not load more tasks: {list.error?.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => void fetchNextPage()}
+                className={`${rowActionClass} shrink-0`}
+              >
+                Try again
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );
