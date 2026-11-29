@@ -12,6 +12,9 @@ const t = initTRPC.create({
 
     return {
       ...shape,
+      // The default message is the raw Zod issues as JSON, which is not fit
+      // to show a user. The details are in fieldErrors.
+      message: fieldErrors ? "Invalid input" : shape.message,
       data: { ...shape.data, fieldErrors },
     };
   },
