@@ -157,13 +157,21 @@ function TaskRow({
         </p>
       </div>
       <div className="flex shrink-0 gap-2">
-        <Link href={`/tasks/${task.id}/edit`} className={rowActionClass}>
+        {/* The visible labels repeat on every row, so the accessible names
+            add the title. They start with the visible word, so voice control
+            users can still say what they see. */}
+        <Link
+          href={`/tasks/${task.id}/edit`}
+          aria-label={`Edit task: ${task.title}`}
+          className={rowActionClass}
+        >
           Edit
         </Link>
         <button
           type="button"
           onClick={() => deleteTask.mutate({ id: task.id })}
           disabled={deleteTask.isPending}
+          aria-label={`${deleteTask.isPending ? "Deleting" : "Delete"} task: ${task.title}`}
           className={`${rowActionClass} disabled:cursor-not-allowed disabled:opacity-60`}
         >
           {deleteTask.isPending ? "Deleting..." : "Delete"}
